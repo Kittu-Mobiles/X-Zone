@@ -1,5 +1,21 @@
+# X-Zone
 /node_modules
 /dist
 /.angular
 /out-tsc
 *.log
+
+bin/
+obj/
+.vs/
+*.user
+*.db
+*.db-shm
+*.db-wal
+XZone.Api/logs/
+XZone.Api/App_Data/*.key
+XZone.Api/appsettings.Development.json
+XZone.Api/appsettings.Production.json
+XZone.Api/Properties/PublishProfiles/*.pubxml
+XZone.Api/wwwroot/uploads/*
+!XZone.Api/wwwroot/uploads/README.txt
