@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ASSISTANT}} · Voice assistant</title>
+<style>
+  :root { color-scheme: dark; --bg: #021d33; --fg: #e9edf7; --dim: #8fa3bd; --line: #17395a; --panel: #052a47;
+    --pink: #ff1f8f; --magenta: #c83fd0; --violet: #7c4dff; --blue: #3f5fe8 }
+  * { box-sizing: border-box }
+  body { margin: 0; height: 100dvh; display: flex; flex-direction: column; color: var(--fg); font: 16px/1.5 system-ui, sans-serif;
+    background: radial-gradient(ellipse at 50% 22%, #08355a 0, transparent 55%), var(--bg) }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 20px; color: var(--dim) }
+  /* Usage bars: label left, "Resets at …  NN%" right, a thin bar below */
+  #usage { width: min(720px, calc(100% - 32px)); margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 28px }
+  .usage-group { display: grid; gap: 10px; align-content: start }
+  .usage-group h2 { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dim) }
+  .meter { font-size: 14px; color: var(--fg) }
+  .meter .top { display: flex; justify-content: space-between; gap: 8px; white-space: nowrap }
+  .meter .top span:last-child { color: var(--dim) }
+  .meter .top b { font-weight: 400; color: var(--fg); margin-right: 4px; font-variant-numeric: tabular-nums }
+  .meter .bar { height: 6px; margin-top: 6px; border-radius: 3px; background: #0d3556; overflow: hidden }
+  .meter .bar i { display: block; height: 100%; border-radius: 3px; background: #3b82f6; transition: width .4s }
+  .meter.high .bar i { background: #f59e0b }
+  .meter.full .bar i { background: var(--pink) }
+  .meter small { display: block; margin-top: 4px; font-size: 12px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  @media (max-width: 600px) { #usage { grid-template-columns: 1fr } }
+  .stage { display: grid; justify-items: center; gap: 14px; padding: 12px 0 8px }
+
+  /* Orb: a glass sphere with translucent colour bands rotating inside, and a thin pink-to-blue ring */
+  #orb { position: relative; width: 200px; height: 200px; transition: transform .08s linear, filter .4s }
+  #orb .ring { position: absolute; inset: 0; border-radius: 50%; animation: orb-spin 12s linear infinite;
+    background: conic-gradient(var(--pink), var(--violet), var(--blue), var(--violet), var(--pink));
+    -webkit-mask: radial-gradient(farthest-side, #0000 calc(100% - 2px), #000 calc(100% - 1px));
+            mask: radial-gradient(farthest-side, #0000 calc(100% - 2px), #000 calc(100% - 1px)) }
+  #orb .sphere { position: absolute; inset: 9%; border-radius: 50%; overflow: hidden; isolation: isolate; background: #062a47;
+    box-shadow: inset 0 0 0 1px #ffffff14, inset 10px 12px 30px #ffffff1c, inset -14px -18px 40px #000a, 0 0 50px #7c4dff30; transition: box-shadow .4s }
+  #orb .sphere i { position: absolute; left: -30%; top: 12%; width: 160%; height: 76%; border-radius: 50%; opacity: .62;
+    animation: orb-band var(--d) ease-in-out var(--dl) infinite }
+  #orb .sphere i:nth-child(1) { background: linear-gradient(var(--pink), #ff1f8f88); --r: 0deg; --d: 7s; --dl: 0s }
+  #orb .sphere i:nth-child(2) { background: linear-gradient(var(--magenta), #c83fd077); --r: 70deg; --d: 9s; --dl: -3s }
+  #orb .sphere i:nth-child(3) { background: linear-gradient(var(--violet), #7c4dff77); --r: 140deg; --d: 8s; --dl: -5s }
+  #orb .sphere i:nth-child(4) { background: linear-gradient(var(--blue), #3f5fe877); --r: 210deg; --d: 10s; --dl: -2s }
+  #orb .sphere i:nth-child(5) { background: linear-gradient(#ff1f8f99, #3f5fe866); --r: 300deg; --d: 11s; --dl: -7s; opacity: .55 }
+  @keyframes orb-band {
+    0%   { transform: rotate(var(--r)) translateY(-42%) scaleY(.5) }
+    50%  { transform: rotate(calc(var(--r) + 180deg)) translateY(30%) scaleY(1) }
+    100% { transform: rotate(calc(var(--r) + 360deg)) translateY(-42%) scaleY(.5) }
+  }
+  @keyframes orb-spin { to { transform: rotate(360deg) } }
+  #orb.bot .sphere { box-shadow: inset 0 0 0 1px #ffffff14, inset 10px 12px 30px #ffffff1c, inset -14px -18px 40px #000a, 0 0 70px #ff1f8f66 }
+  #orb.off { filter: grayscale(.85) brightness(.6) }
+  #orb.off * { animation-play-state: paused }
+  @media (prefers-reduced-motion: reduce) { #orb * { animation: none } }
+
+  #status { color: var(--dim); min-height: 1.5em; text-align: center; padding: 0 16px }
+  #task { width: min(720px, calc(100% - 32px)); margin: 4px auto; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel);
+    display: flex; gap: 8px; align-items: center; font-size: 14px }
+  #task[hidden] { display: none }
+  #taskText { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  #task.asking { border-color: #d4a72c }
+  #task.asking #taskText { white-space: normal }
+  #log { flex: 1; min-height: 0; width: min(720px, 100%); margin: 0 auto; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 8px 16px }
+  .msg { max-width: 85%; padding: 8px 12px; border-radius: 14px; white-space: pre-wrap }
+  .user { align-self: flex-end; background: #2b2163 }
+  .bot { align-self: flex-start; background: var(--panel) }
+  .note { align-self: center; color: var(--dim); font-size: 14px; border: 1px solid var(--line) }
+  .note.pay { color: #fff; background: #ff1f8f; border-color: #ff1f8f; font-weight: 600; cursor: pointer }
+  form { display: flex; gap: 8px; width: min(720px, 100%); margin: 0 auto; padding: 12px 16px 20px }
+  input { flex: 1; min-width: 0; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: #032541; color: inherit; font: inherit }
+  input:focus-visible { outline: 2px solid var(--violet); outline-offset: 1px }
+  button { padding: 10px 16px; border-radius: 12px; border: 1px solid var(--line); background: #06304f; color: inherit; font: inherit; cursor: pointer }
+  button:focus-visible { outline: 2px solid #fff; outline-offset: 2px }
+  #task button { padding: 4px 12px }
+  button.primary { background: linear-gradient(135deg, var(--pink), var(--violet)); border-color: transparent; color: #fff }
+  button.primary.live { background: #e0245e; border-color: #e0245e }
+  button:disabled { opacity: .45; cursor: default }
+  /* inside the floating panel on X-Zone (?embed=1) */
+  .embed body { font-size: 15px }
+  .embed header { padding: 10px 12px }
+  .embed header > span:first-child { min-width: 0 }
+  .embed header > span:last-child { display: flex; gap: 6px; flex-shrink: 0 }
+  .embed header button { white-space: nowrap }
+  .embed #usage { width: calc(100% - 24px); gap: 6px 14px }
+  .embed .usage-group { gap: 5px }
+  .embed .usage-group h2 { font-size: 10px }
+  .embed .meter { font-size: 11px }
+  .embed .meter .resets { display: none } /* no room in the panel; hover a bar for details */
+  .embed .meter .bar { height: 4px; margin-top: 3px }
+  .embed .meter small { display: none }
+  .embed button { padding: 8px 12px }
+  .embed .stage { padding: 4px 0; gap: 8px }
+  .embed #orb { width: 112px; height: 112px }
+  .embed #status { font-size: 13px }
+  .embed #log { padding: 8px 12px }
+  .embed form { padding: 8px 12px 12px }
+</style>
+<script>if (new URLSearchParams(location.search).has('embed')) document.documentElement.classList.add('embed')</script>
+</head>
+<body>
+<header>
+  <span>{{ASSISTANT}}</span>
+  <span><button id="mute" disabled>Mute</button> <button id="call" class="primary">Start talking</button></span>
+</header>
+<section id="usage" aria-label="Usage limits"></section>
+<div class="stage">
+  <div id="orb" class="off" aria-hidden="true"><div class="ring"></div><div class="sphere"><i></i><i></i><i></i><i></i><i></i></div></div>
+  <div id="status" role="status">Press "Start talking" and ask anything about the project, or ask it to do something.</div>
+</div>
+<div id="task" role="status" hidden>
+  <span id="taskText"></span>
+  <button id="yes" hidden>Yes</button><button id="no" hidden>No</button>
+  <button id="stopTask">Stop task</button>
+</div>
+<div id="log" aria-live="polite"></div>
+<form id="form"><input id="text" placeholder="…or type a question" autocomplete="off" aria-label="Type a question"><button>Send</button></form>
+<script>
+const $ = id => document.getElementById(id)
+const WS_URL = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token='
+const WORKLET = `registerProcessor('mic', class extends AudioWorkletProcessor {
+  process(inputs) { const ch = inputs[0][0]; if (ch) this.port.postMessage(ch.slice(0)); return true }
+})`
+let ws, ctx, analyser, stream, handle = null, active = false, ready = false, muted = false, busy = false
+let pending = [], pendingN = 0, micLevel = 0, playAt = 0, sources = new Set(), cur = {}
+let notes = [], taskAsk = null, askedId = null, greeted = false // automation messages waiting for a quiet moment
+
+// The X-Zone page that shows us sends the signed-in user's token; on the live server the API checks it on every call.
+let authToken = null
+window.addEventListener('message', e => { if (e.source === window.parent && typeof e.data?.xzoneToken === 'string') authToken = e.data.xzoneToken })
+if (window.parent !== window) window.parent.postMessage({ assistant: 'ready' }, '*') // ask for the token
+const api = (path, opts = {}) => fetch(path, { ...opts, headers: { ...(opts.headers ?? {}), ...(authToken && { authorization: 'Bearer ' + authToken }) } })
+
+function setStatus(s) { if ($('status').textContent !== s) $('status').textContent = s }
+const tellHost = state => { if (window.parent !== window) window.parent.postMessage({ assistant: state }, '*') } // makes the floating button glow
+
+async function start() {
+  active = true; tellHost('live')
+  $('call').textContent = 'End'; $('call').classList.add('live'); $('mute').disabled = false
+  $('orb').classList.remove('off'); setStatus('Connecting…')
+  ctx = new AudioContext()
+  analyser = ctx.createAnalyser(); analyser.fftSize = 512; analyser.connect(ctx.destination)
+  const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+  if (!active) return mic.getTracks().forEach(t => t.stop()) // "End" was pressed while asking for the microphone
+  stream = mic
+  await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' })))
+  if (!active) return
+  const node = new AudioWorkletNode(ctx, 'mic')
+  node.port.onmessage = e => onMic(e.data)
+  ctx.createMediaStreamSource(stream).connect(node)
+  node.connect(ctx.destination) // outputs silence; keeps the worklet running in every browser
+  await connect()
+  requestAnimationFrame(draw)
+}
+
+function stop(msg) {
+  active = ready = busy = greeted = false; handle = null; askedId = null; tellHost('idle')
+  ws?.close(); stopAudio()
+  stream?.getTracks().forEach(t => t.stop()); ctx?.close()
+  $('call').textContent = 'Start talking'; $('call').classList.remove('live'); $('mute').disabled = true
+  $('orb').classList.add('off'); $('orb').style.transform = ''
+  setStatus(msg ?? 'Call ended.')
+}
+
+async function connect() {
+  ready = false
+  const r = await api('token' + (handle ? '?handle=' + encodeURIComponent(handle) : ''))
+  const t = await r.json()
+  if (!active) return // the call was ended while we waited
+  if (!r.ok) return stop('⚠ ' + t.error)
+  const sock = ws = new WebSocket(WS_URL + encodeURIComponent(t.token))
+  sock.binaryType = 'arraybuffer'
+  sock.onopen = () => sock.send(JSON.stringify({ setup: { model: t.model } }))
+  sock.onmessage = e => { if (sock === ws && active) onMsg(JSON.parse(typeof e.data === 'string' ? e.data : new TextDecoder().decode(e.data))) } // nothing after "End"
+  sock.onclose = e => {
+    if (sock !== ws || !active) return
+    console.log('Gemini connection closed', e.code, e.reason, ready ? '(was live)' : '(during setup)', handle ? 'resumable' : 'no handle')
+    const resuming = !ready && handle
+    if (ready || resuming) { // server rotated the socket: resume; if resuming itself failed, start a fresh conversation
+      if (resuming) handle = null
+      busy = false
+      connect().catch(err => stop('⚠ ' + err.message))
+    } else stop('⚠ ' + (e.reason || `Connection closed (code ${e.code})`))
+  }
+}
+
+function onMsg(m) {
+  if (m.setupComplete) {
+    const fresh = !handle
+    ready = true
+    // Greet once per call; if the connection was replaced and couldn't resume, carry on without greeting again.
+    if (fresh && !greeted && chatLog.length) // carry the typed conversation into the voice call
+      ws.send(JSON.stringify({ clientContent: { turns: chatLog.slice(-20).map(h => ({ role: h.role, parts: [{ text: h.text }] })), turnComplete: false } }))
+    if (fresh) { askedId = null; notify(greeted ? '(connection restored; earlier conversation was lost. Do not greet; say "sorry, I lost you for a second" and continue)' : '(call started)'); greeted = true }
+    deliverAsk(); flush()
+  }
+  if (m.sessionResumptionUpdate?.resumable && m.sessionResumptionUpdate.newHandle) handle = m.sessionResumptionUpdate.newHandle
+  if (m.toolCall) onTool(m.toolCall.functionCalls ?? [])
+  if (m.usageMetadata) api('usage', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(m.usageMetadata) })
+    .then(r => r.json()).then(u => { if (u.over && active) stop(u.over) }).catch(() => {})
+  const c = m.serverContent
+  if (!c) return
+  if (c.modelTurn) busy = true
+  if (c.interrupted) stopAudio()
+  if (c.inputTranscription?.text) say('user', c.inputTranscription.text)
+  if (c.outputTranscription?.text) say('bot', c.outputTranscription.text)
+  for (const p of c.modelTurn?.parts ?? []) if (p.inlineData?.data) play(p.inlineData)
+  if (c.interrupted || c.turnComplete) { cur = {}; busy = false; flush() }
+}
+
+async function onTool(calls) {
+  const sock = ws
+  const functionResponses = await Promise.all(calls.map(async ({ id, name, args }) => ({
+    id, name, response: { result: await callTool(name, args ?? {}) },
+  })))
+  if (sock.readyState === WebSocket.OPEN) sock.send(JSON.stringify({ toolResponse: { functionResponses } }))
+}
+const callTool = (name, args) => api('tool/' + name, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(args) })
+  .then(r => { payButton(r.headers.get('x-xyra-pay')); return r.text() }).catch(e => 'Error: ' + e.message)
+
+// After Xyra books, the user pays on X-Zone's own payment page: this button asks the X-Zone page around us to open it.
+function payButton(path) {
+  if (!/^\/pay\/\d+$/.test(path ?? '')) return
+  const b = document.createElement('button')
+  b.className = 'msg note pay'; b.textContent = '💳 Pay now to confirm your booking'
+  b.onclick = () => window.parent.postMessage({ assistant: 'open', path }, '*')
+  $('log').append(b); $('log').scrollTop = $('log').scrollHeight
+}
+
+// ---- automation messages: spoken to the model only when it isn't talking, so it never gets cut off ----
+function notify(text) {
+  if (!active && chatLog.length) return sendChat(text, true) // typing without a call: task updates go to the text chat
+  notes.push(text); flush()
+}
+
+// ---- typed chat when no call is running (server /chat, Gemini text model, same knowledge and tools) ----
+let chatLog = [], chatQueue = Promise.resolve()
+const IDLE_STATUS = $('status').textContent
+function sendChat(text, hidden = false) {
+  if (!hidden) { cur = {}; say('user', text); cur = {} }
+  chatQueue = chatQueue.then(async () => {
+    chatLog.push({ role: 'user', text })
+    setStatus('Thinking…')
+    try {
+      const r = await api('chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ history: chatLog }) })
+      const j = await r.json()
+      if (!r.ok) throw new Error(j.error)
+      chatLog.push({ role: 'model', text: j.reply })
+      cur = {}; say('bot', j.reply); cur = {}
+      payButton(j.pay)
+      if (!active) setStatus(IDLE_STATUS)
+    } catch (e) {
+      chatLog.pop() // not answered: leave it out of the history
+      setStatus('⚠ ' + e.message)
+    }
+  })
+}
+function flush() {
+  if (!ready || busy || sources.size || !notes.length) return
+  ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: notes.splice(0).join('\n') }] }], turnComplete: true } }))
+}
+function deliverAsk() {
+  if (!(ready || (!active && chatLog.length)) || !taskAsk || taskAsk.id === askedId) return
+  askedId = taskAsk.id
+  notify(`[task] Question #${taskAsk.id} for the user: ${taskAsk.question} Ask them in your own words, wait for their reply, then call answer_task with id ${taskAsk.id}.`)
+}
+let usageGroups = []
+function drawUsage() {
+  $('usage').replaceChildren(...usageGroups.map(g => {
+    const box = document.createElement('div')
+    box.className = 'usage-group'
+    box.append(Object.assign(document.createElement('h2'), { textContent: g.title }))
+    for (const b of g.bars) {
+      const m = document.createElement('div')
+      m.className = 'meter' + (b.pct >= 100 ? ' full' : b.pct >= 80 ? ' high' : '')
+      m.title = `${g.title} · ${b.label}: ${b.detail}`
+      m.innerHTML = '<div class="top"><span></span><span><span class="resets"></span><b></b></span></div><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></div><small></small>'
+      m.querySelector('.top > span').textContent = b.label
+      m.querySelector('.resets').textContent = b.pct == null ? 'No limit' : 'used'
+      m.querySelector('b').textContent = b.pct == null ? '' : `${b.pct}%`
+      if (b.pct != null) m.querySelector('.top > span:last-child').prepend(m.querySelector('b')) // "54% used"
+      const bar = m.querySelector('.bar')
+      bar.setAttribute('aria-label', `${g.title}, ${b.label}: ${b.detail}`)
+      if (b.pct != null) bar.setAttribute('aria-valuenow', b.pct)
+      m.querySelector('i').style.width = (b.pct ?? 0) + '%'
+      m.querySelector('small').textContent = b.detail
+      box.append(m)
+    }
+    return box
+  }))
+}
+// Updates from the server (task progress, questions, results, usage), polled every 1.5 s.
+let lastSeq = -1
+async function poll() {
+  try {
+    const r = await api('events?since=' + lastSeq)
+    if (r.ok) {
+      const j = await r.json()
+      if (j.seq < lastSeq) lastSeq = -1 // the server restarted: start over
+      else {
+        for (const item of j.items) if (item.type === 'usage') { usageGroups = item.bars; drawUsage() } else onState(item)
+        lastSeq = j.seq
+      }
+    }
+  } catch {}
+  setTimeout(poll, 1500)
+}
+poll()
+function onState(s) {
+  taskAsk = s.ask ?? null
+  $('task').hidden = !s.running
+  $('task').classList.toggle('asking', !!taskAsk)
+  $('yes').hidden = $('no').hidden = !taskAsk
+  $('taskText').textContent = taskAsk ? `Waiting for you: ${taskAsk.question}` : `Working: ${s.line ?? s.text ?? ''}`
+  if (s.note) {
+    notify(s.note)
+    const div = document.createElement('div')
+    div.className = 'msg note'; div.textContent = s.note.replace(/^\[task\] | Tell the user briefly\.$/g, '')
+    $('log').append(div); $('log').scrollTop = $('log').scrollHeight
+  }
+  deliverAsk()
+}
+const answerTask = approved => taskAsk && callTool('answer_task', { id: taskAsk.id, approved, answer: approved ? 'yes' : 'no' })
+$('yes').onclick = () => answerTask(true)
+$('no').onclick = () => answerTask(false)
+$('stopTask').onclick = () => callTool('cancel_task', {})
+
+function onMic(f32) {
+  let s = 0
+  for (const x of f32) s += x * x
+  micLevel = Math.sqrt(s / f32.length)
+  if (!ready || muted) return
+  pending.push(f32); pendingN += f32.length
+  if (pendingN < ctx.sampleRate * 0.04) return // send ~40 ms chunks
+  const i16 = new Int16Array(pendingN)
+  let o = 0
+  for (const b of pending) for (const x of b) i16[o++] = Math.max(-1, Math.min(1, x)) * 0x7fff
+  pending = []; pendingN = 0
+  // Native rate is declared in the mimeType and Gemini resamples, so no resampler is needed here.
+  ws.send(JSON.stringify({ realtimeInput: { audio: { data: btoa(String.fromCharCode(...new Uint8Array(i16.buffer))), mimeType: 'audio/pcm;rate=' + ctx.sampleRate } } }))
+}
+
+function play({ data, mimeType = '' }) {
+  const rate = +(/rate=(\d+)/.exec(mimeType)?.[1] ?? 24000)
+  const b = atob(data), n = b.length >> 1
+  const buf = ctx.createBuffer(1, n, rate), ch = buf.getChannelData(0)
+  for (let i = 0; i < n; i++) { const v = b.charCodeAt(2 * i) | (b.charCodeAt(2 * i + 1) << 8); ch[i] = (v >= 32768 ? v - 65536 : v) / 32768 }
+  const src = ctx.createBufferSource()
+  src.buffer = buf; src.connect(analyser)
+  playAt = Math.max(playAt, ctx.currentTime + 0.02)
+  src.start(playAt); playAt += buf.duration
+  sources.add(src); src.onended = () => { sources.delete(src); flush() }
+}
+
+function stopAudio() { for (const s of sources) s.stop(); sources.clear(); playAt = 0 }
+
+function say(role, text) {
+  if (!cur[role]) { cur[role] = document.createElement('div'); cur[role].className = 'msg ' + role; $('log').append(cur[role]) }
+  cur[role].textContent += text
+  $('log').scrollTop = $('log').scrollHeight
+}
+
+function draw() {
+  if (!active) return
+  const a = new Uint8Array(analyser.fftSize)
+  analyser.getByteTimeDomainData(a)
+  let s = 0
+  for (const v of a) s += ((v - 128) / 128) ** 2
+  const talking = sources.size > 0, level = talking ? Math.sqrt(s / a.length) : micLevel
+  $('orb').style.transform = `scale(${1 + Math.min(level * 4, 0.45)})`
+  $('orb').classList.toggle('bot', talking)
+  if (ready) setStatus(talking ? 'Speaking… (just talk to interrupt)' : muted ? 'Muted' : 'Listening…')
+  requestAnimationFrame(draw)
+}
+
+$('call').onclick = () => active ? stop() : start().catch(e => { if (active) stop('⚠ ' + e.message) })
+$('mute').onclick = () => {
+  muted = !muted
+  $('mute').textContent = muted ? 'Unmute' : 'Mute'
+  if (muted && ready) ws.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } }))
+}
+$('form').onsubmit = e => {
+  e.preventDefault()
+  const text = $('text').value.trim()
+  if (!text) return
+  $('text').value = ''
+  if (!ready) return sendChat(text) // no call: answer by text
+  cur = {}; say('user', text); cur = {}
+  ws.send(JSON.stringify({ realtimeInput: { text } }))
+}
+</script>
+</body>
+</html>

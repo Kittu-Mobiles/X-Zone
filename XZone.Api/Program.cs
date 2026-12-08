@@ -35,6 +35,8 @@ builder.Services.AddHostedService<PushSender>();
 builder.Services.AddHostedService<SubscriptionExpiryService>();
 builder.Services.AddSingleton<ExchangeRateUpdater>();
 builder.Services.AddHostedService<ExchangeRateService>();
+builder.Services.AddSingleton<XZone.Api.Services.Xyra>(); // Xyra, the AI voice assistant (XyraController)
+builder.Services.AddSingleton<XZone.Api.Services.XyraActions>(); // what Xyra can do for the user (find, book, ...)
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<AccountGuard>();
 builder.Services.AddSingleton<AppFlags>();
@@ -189,6 +191,10 @@ try
         "EXEC('UPDATE Categories SET MinimumAge = 21 WHERE Name = ''Pub / Bar'''); END");
     db.Database.ExecuteSqlRaw(
         "IF COL_LENGTH('Users', 'ProfileImageUrl') IS NULL ALTER TABLE Users ADD ProfileImageUrl nvarchar(500) NULL;");
+    db.Database.ExecuteSqlRaw( // Zia voice assistant keys (Admin > Integrations)
+        "IF COL_LENGTH('PlatformSettings', 'ZiaGeminiKey') IS NULL " +
+        "ALTER TABLE PlatformSettings ADD ZiaGeminiKey nvarchar(500) NULL, ZiaAnthropicKey nvarchar(500) NULL, " +
+        "ZiaEnabled bit NOT NULL CONSTRAINT DF_PlatformSettings_ZiaEnabled DEFAULT 1;");
     db.Database.ExecuteSqlRaw(
         "IF COL_LENGTH('Users', 'TokenVersion') IS NULL " +
         "ALTER TABLE Users ADD TokenVersion int NOT NULL CONSTRAINT DF_Users_TokenVersion DEFAULT 0, " +
@@ -369,7 +375,9 @@ try
 }
 catch (Exception ex)
 {
-    app.Logger.LogCritical(ex, "Database initialisation failed - check ConnectionStrings:SqlServer in appsettings.Production.json");
+    app.Logger.LogCritical(
+        ex,
+        "Database initialisation failed - check ConnectionStrings:SqlServer in appsettings.Production.json");
 }
 
 if (jwtKey.Note != null) app.Logger.LogWarning("{Note}", jwtKey.Note);
@@ -405,6 +413,7 @@ app.UseStaticFiles(new StaticFileOptions
     // browsers must not guess a different file type (e.g. run an "image" as a page)
     OnPrepareResponse = c => c.Context.Response.Headers["X-Content-Type-Options"] = "nosniff",
 });
+
 
 app.UseAuthentication();
 

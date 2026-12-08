@@ -34,6 +34,17 @@ interface TwilioStatus {
   mode: string | null;
 }
 
+interface ZiaStatus {
+  enabled: boolean;
+  switchedOn: boolean;
+  geminiKeySaved: boolean;
+  geminiKeyHint: string | null;
+  anthropicKeySaved: boolean;
+  anthropicKeyHint: string | null;
+  serverConnected: boolean;
+  serverSecretSet: boolean;
+}
+
 interface IntegrationsStatus {
   email: EmailStatus;
   twilio: TwilioStatus;
@@ -52,7 +63,7 @@ type Busy = 'save' | 'remove' | 'test' | null;
     <div class="page-head">
       <div>
         <h1>Integrations</h1>
-        <p class="muted">Keys and settings for the services the site uses to take payments and send emails, SMS and WhatsApp messages.</p>
+        <p class="muted">Keys and settings for the services the site uses to take payments, send emails, SMS and WhatsApp messages, and run the Xyra assistant.</p>
       </div>
     </div>
 
@@ -169,6 +180,50 @@ type Busy = 'save' | 'remove' | 'test' | null;
         <p class="muted">Loading…</p>
       }
     </div>
+
+    <!-- ---------------------------------------------------------------- Xyra AI voice assistant -->
+    <div class="card mb">
+      <div class="card-head">
+        <h3>🎙️ Xyra · AI voice assistant</h3>
+        @if (zia(); as z) {
+          <span class="btn-row">
+            @if (z.enabled) { <span class="small muted">{{ z.serverConnected ? 'Xyra server connected' : 'Xyra server not connected' }}</span> }
+            @if (z.enabled) { <span class="badge cyan">✔ ON{{ z.anthropicKeySaved ? ' · tasks' : '' }}</span> } @else { <span class="badge red">OFF</span> }
+          </span>
+        }
+      </div>
+      @if (zia(); as z) {
+        <p class="small muted">Xyra answers questions about X-Zone by voice or text and, with the Anthropic key, does tasks in the app. Keys are checked with Google and
+          Anthropic before they are saved; Xyra uses a change within 30 seconds. Usage is billed by Google and Anthropic to the accounts these keys belong to.</p>
+        @if (!z.serverSecretSet) {
+          <div class="alert warn">⚠ The server settings file has no <code>Zia:ServiceSecret</code>, so the Xyra server can't read these keys. Add the same secret there and in Xyra's settings.</div>
+        } @else if (!z.geminiKeySaved) {
+          <div class="alert warn">⚠ Xyra is off until you add a Google Gemini API key below.</div>
+        }
+        <div class="form-grid">
+          <div class="field full"><label class="check"><input type="checkbox" [(ngModel)]="zf.enabled" /> Xyra is on (show the Xyra button on the site)</label></div>
+          <div class="field"><label for="zia-gemini">Google Gemini API key (voice and chat)</label>
+            <input id="zia-gemini" type="password" [(ngModel)]="zf.geminiKey" autocomplete="new-password"
+              [placeholder]="z.geminiKeySaved ? 'Saved (' + (z.geminiKeyHint || '••••') + ') – leave empty to keep' : 'AIza…'" />
+            <span class="small muted">Google AI Studio → Get API key. Turn on billing for its project before going live.</span></div>
+          <div class="field"><label for="zia-anthropic">Anthropic API key (tasks, optional)</label>
+            <input id="zia-anthropic" type="password" [(ngModel)]="zf.anthropicKey" autocomplete="new-password"
+              [placeholder]="z.anthropicKeySaved ? 'Saved (' + (z.anthropicKeyHint || '••••') + ') – leave empty to keep' : 'sk-ant-…'" />
+            <span class="small muted">Claude Console → API keys. Without it Xyra only answers questions.</span></div>
+        </div>
+        <div class="btn-row">
+          <button class="btn primary" [disabled]="!!ziaBusy()" (click)="saveZia()">{{ ziaBusy() === 'save' ? 'Checking keys…' : 'Save' }}</button>
+          @if (z.anthropicKeySaved) {
+            <button class="btn danger-outline" [disabled]="!!ziaBusy()" (click)="removeZia('anthropic')">{{ ziaBusy() === 'remove' ? 'Removing…' : 'Remove Anthropic key' }}</button>
+          }
+          @if (z.geminiKeySaved) {
+            <button class="btn danger-outline" [disabled]="!!ziaBusy()" (click)="removeZia('all')">Remove all keys</button>
+          }
+        </div>
+      } @else {
+        <p class="muted">Loading…</p>
+      }
+    </div>
   `,
 })
 export class AdminIntegrationsPage implements OnInit {
@@ -198,6 +253,11 @@ export class AdminIntegrationsPage implements OnInit {
     templates: { customer: '', venue: '', reset: '' },
   };
   twTo = '';
+
+  /** Xyra form */
+  zia = signal<ZiaStatus | null>(null);
+  ziaBusy = signal<Busy>(null);
+  zf = { enabled: true, geminiKey: '', anthropicKey: '' };
   /** shown literally in the WhatsApp template note (braces can't be written in the template) */
   readonly templateVar = '{{1}}';
 
@@ -208,6 +268,50 @@ export class AdminIntegrationsPage implements OnInit {
         this.setTwilio(r.twilio);
       },
       error: (e) => this.toast.error(errMsg(e)),
+    });
+    this.api.get<ZiaStatus>('/admin/integrations/zia').subscribe({
+      next: (z) => this.setZia(z),
+      error: (e) => this.toast.error(errMsg(e)),
+    });
+  }
+
+  // ---------------------------------------------------------------- Xyra
+
+  private setZia(z: ZiaStatus): void {
+    this.zia.set(z);
+    this.zf = { enabled: z.switchedOn, geminiKey: '', anthropicKey: '' };
+  }
+
+  saveZia(): void {
+    const body = { geminiKey: this.zf.geminiKey.trim(), anthropicKey: this.zf.anthropicKey.trim(), enabled: this.zf.enabled };
+    this.ziaBusy.set('save');
+    this.api.post<ZiaStatus>('/admin/integrations/zia', body).subscribe({
+      next: (z) => {
+        this.ziaBusy.set(null);
+        this.setZia(z);
+        this.toast.success(z.enabled ? 'Xyra saved. It uses the new settings within 30 seconds.' : 'Xyra saved. Xyra is off.');
+      },
+      error: (err) => {
+        this.ziaBusy.set(null);
+        this.toast.error(errMsg(err));
+      },
+    });
+  }
+
+  removeZia(which: 'anthropic' | 'all'): void {
+    const question = which === 'all' ? 'Remove both Xyra keys? Xyra stops working on the site.' : 'Remove the Anthropic key? Xyra keeps answering questions but stops doing tasks.';
+    if (!confirm(question)) return;
+    this.ziaBusy.set('remove');
+    this.api.post<ZiaStatus>(`/admin/integrations/zia/remove?which=${which}`).subscribe({
+      next: (z) => {
+        this.ziaBusy.set(null);
+        this.setZia(z);
+        this.toast.show(which === 'all' ? 'Xyra keys removed. Xyra is off.' : 'Anthropic key removed. Xyra no longer does tasks.');
+      },
+      error: (err) => {
+        this.ziaBusy.set(null);
+        this.toast.error(errMsg(err));
+      },
     });
   }
 
