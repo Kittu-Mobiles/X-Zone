@@ -109,6 +109,8 @@ public class AppDbContext : DbContext
         b.Entity<PlatformSetting>().Property(x => x.SmtpFrom).HasMaxLength(200);
         b.Entity<PlatformSetting>().Property(x => x.TwilioAccountSid).HasMaxLength(64);
         b.Entity<PlatformSetting>().Property(x => x.TwilioAuthToken).HasMaxLength(200);
+        b.Entity<PlatformSetting>().Property(x => x.ZiaGeminiKey).HasMaxLength(500);
+        b.Entity<PlatformSetting>().Property(x => x.ZiaAnthropicKey).HasMaxLength(500);
         b.Entity<PlatformSetting>().Property(x => x.TwilioSmsFrom).HasMaxLength(32);
         b.Entity<PlatformSetting>().Property(x => x.TwilioWhatsAppFrom).HasMaxLength(32);
         b.Entity<PlatformSetting>().Property(x => x.TwilioChannel).HasMaxLength(16);

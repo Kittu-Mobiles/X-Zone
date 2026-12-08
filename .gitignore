@@ -19,3 +19,11 @@ XZone.Api/appsettings.Production.json
 XZone.Api/Properties/PublishProfiles/*.pubxml
 XZone.Api/wwwroot/uploads/*
 !XZone.Api/wwwroot/uploads/README.txt
+
+# Xyra assistant: keys and local data never go to GitHub
+assistant/.env
+assistant/app-logins.env
+assistant/usage.json
+assistant/node_modules/
+assistant/knowledge/
+XZone.Api/App_Data/xyra-usage.json

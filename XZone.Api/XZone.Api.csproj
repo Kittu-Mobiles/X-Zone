@@ -31,5 +31,44 @@
          or overwrite the server's. -->
     <Content Update="wwwroot\uploads\**" CopyToPublishDirectory="Never" />
   </ItemGroup>
+  <!-- Xyra (the AI voice assistant, Services/Xyra.cs, no Node.js) needs its page and button script in assistant\
+       next to the API, and answers from a copy of the project's source in assistant\knowledge. Visual Studio "Publish"
+       and dotnet publish both copy them. Secrets are never included. -->
+  <Target Name="PublishXyra" AfterTargets="ComputeResolvedFilesToPublishList">
+    <PropertyGroup>
+      <!-- The website folder: the parent (GitHub layout: XZone.Api inside it) or X-Zone-main next to the API. -->
+      <WebDir Condition="Exists('..\assistant\index.html')">..\</WebDir>
+      <WebDir Condition="'$(WebDir)' == ''">..\X-Zone-main\</WebDir>
+      <XyraDir>$(WebDir)assistant\</XyraDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <XyraFile Include="$(XyraDir)index.html;$(XyraDir)widget.js" />
+      <XyraApiSource Include="**\*.cs;appsettings.json;XZone.Api.csproj" Exclude="bin\**;obj\**" />
+      <XyraWebSource Include="$(WebDir)src\**\*.ts;$(WebDir)src\**\*.html;$(WebDir)src\**\*.scss" />
+      <XyraWebRoot Include="$(WebDir)README.md;$(WebDir)package.json;$(WebDir)angular.json" />
+      <ResolvedFileToPublish Include="@(XyraFile->'%(FullPath)')">
+        <RelativePath>assistant\%(RecursiveDir)%(Filename)%(Extension)</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+        <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      </ResolvedFileToPublish>
+      <ResolvedFileToPublish Include="@(XyraApiSource->'%(FullPath)')">
+        <RelativePath>assistant\knowledge\XZone.Api\%(RecursiveDir)%(Filename)%(Extension)</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+        <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      </ResolvedFileToPublish>
+      <ResolvedFileToPublish Include="@(XyraWebSource->'%(FullPath)')">
+        <RelativePath>assistant\knowledge\X-Zone-main\src\%(RecursiveDir)%(Filename)%(Extension)</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+        <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      </ResolvedFileToPublish>
+      <ResolvedFileToPublish Include="@(XyraWebRoot->'%(FullPath)')">
+        <RelativePath>assistant\knowledge\X-Zone-main\%(Filename)%(Extension)</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+        <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
+
+  <ProjectExtensions><VisualStudio><UserProperties appsettings_1development_1json__JsonSchema="https://www.schemastore.org/aspire-8.0.json" /></VisualStudio></ProjectExtensions>
 
 </Project>

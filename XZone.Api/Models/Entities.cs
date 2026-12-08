@@ -569,6 +569,14 @@ public class PlatformSetting
     public bool TwilioPasswordReset { get; set; }
     /// <summary>WhatsApp Content SIDs (HX...) of Meta-approved templates, JSON {"customer":"HX..","venue":"HX..","reset":"HX.."}; each has one variable {{1}} = the message.</summary>
     public string? TwilioTemplates { get; set; }
+
+    // ---- Zia voice assistant, set by the Super Admin (Admin > Integrations). The Zia server reads them from /api/zia/config.
+    /// <summary>Google Gemini API key: Zia's voice and typed chat.</summary>
+    public string? ZiaGeminiKey { get; set; }
+    /// <summary>Anthropic API key: tasks Zia does in the app. Without it Zia only answers questions.</summary>
+    public string? ZiaAnthropicKey { get; set; }
+    /// <summary>Off = the Zia button disappears from the site and calls are refused.</summary>
+    public bool ZiaEnabled { get; set; } = true;
 }
 
 public enum PlanPaymentStatus { Submitted = 0, Approved = 1, Rejected = 2 }
