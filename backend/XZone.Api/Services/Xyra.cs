@@ -34,16 +34,15 @@ public class Xyra
         _actions = actions;
         _config = config;
         _log = log;
-        // Published: assistant/ sits inside the API folder. Source: next to the API (the GitHub layout, ../assistant)
-        // or in the frontend folder beside it (../X-Zone-main/assistant).
-        Folder = new[] { "assistant", "../assistant", "../X-Zone-main/assistant" }
+        // Published: assistant/ sits inside the API folder. Source: backend/assistant, next to the API folder.
+        Folder = new[] { "assistant", "../assistant" }
             .Select(p => Path.GetFullPath(Path.Combine(env.ContentRootPath, p)))
             .FirstOrDefault(d => File.Exists(Path.Combine(d, "index.html"))) ?? Path.Combine(env.ContentRootPath, "assistant");
         // Knowledge: the "knowledge" copy that ships in the deployment package, else the whole project (development).
         Root = _config["Xyra:ProjectDir"] is { Length: > 0 } dir ? Path.GetFullPath(Path.Combine(env.ContentRootPath, dir))
             : Directory.Exists(Path.Combine(Folder, "knowledge")) ? Path.Combine(Folder, "knowledge")
-            : Path.GetFullPath(Path.Combine(env.ContentRootPath, ".."));
-        ProjectName = _config["Xyra:ProjectName"] ?? Path.GetFileName(Root) switch { "knowledge" => "X-Zone", var n => n };
+            : Path.GetFullPath(Path.Combine(env.ContentRootPath, "../..")); // the repository: backend + frontend
+        ProjectName = _config["Xyra:ProjectName"] ?? "X-Zone";
         _usageFile = Path.Combine(env.ContentRootPath, "App_Data", "xyra-usage.json");
         _totals = LoadUsage(Path.Combine(Folder, "usage.json"));
     }

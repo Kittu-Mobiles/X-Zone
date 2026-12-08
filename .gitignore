@@ -1,8 +1,8 @@
 # X-Zone
-/node_modules
-/dist
-/.angular
-/out-tsc
+/frontend/node_modules
+/frontend/dist
+/frontend/.angular
+/frontend/out-tsc
 *.log
 
 bin/
@@ -12,18 +12,18 @@ obj/
 *.db
 *.db-shm
 *.db-wal
-XZone.Api/logs/
-XZone.Api/App_Data/*.key
-XZone.Api/appsettings.Development.json
-XZone.Api/appsettings.Production.json
-XZone.Api/Properties/PublishProfiles/*.pubxml
-XZone.Api/wwwroot/uploads/*
-!XZone.Api/wwwroot/uploads/README.txt
+backend/XZone.Api/logs/
+backend/XZone.Api/App_Data/*.key
+backend/XZone.Api/appsettings.Development.json
+backend/XZone.Api/appsettings.Production.json
+backend/XZone.Api/Properties/PublishProfiles/*.pubxml
+backend/XZone.Api/wwwroot/uploads/*
+!backend/XZone.Api/wwwroot/uploads/README.txt
 
 # Xyra assistant: keys and local data never go to GitHub
-assistant/.env
-assistant/app-logins.env
-assistant/usage.json
-assistant/node_modules/
-assistant/knowledge/
-XZone.Api/App_Data/xyra-usage.json
+backend/assistant/.env
+backend/assistant/app-logins.env
+backend/assistant/usage.json
+backend/assistant/node_modules/
+backend/assistant/knowledge/
+backend/XZone.Api/App_Data/xyra-usage.json
